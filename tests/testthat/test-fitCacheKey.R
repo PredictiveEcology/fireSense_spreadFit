@@ -63,7 +63,7 @@ test_that("changing a function the objective reaches only indirectly changes the
   expect_identical(unrelated, before)
 })
 
-test_that("the emulator's cache key holds every module function the start population reaches, found, not listed", {
+test_that("the emulator's cache key holds every module and spreadEmulator function the start population reaches, found, not listed", {
   eb <- emulatorBodies()
   expect_true(all(c("emulatorStartPopulation", "emulatorDefaults", "emulatorControlOf", "emulatorSpace", "emulatorTrustBox",
                     "emulatorAtBoxEdge", "emulatorTrustStep", "emulatorNoiseSD", "emulatorPointKeys", "emulateObjective",
@@ -72,14 +72,18 @@ test_that("the emulator's cache key holds every module function the start popula
   expect_identical(names(eb), sort(names(eb)))
   ## a function the emulator does not reach is not in the key
   expect_false("estimateSpreadParams" %in% names(eb))
-  edited <- function(f) {
-    g <- get(f, mode = "function")
+  edited <- function(f, env = parent.frame()) {
+    g <- get(f, envir = env, mode = "function")
     body(g) <- call("{", quote(.editedForTest <- TRUE), body(g))
     g
   }
+  ## a change in this module's code, or in spreadEmulator's, changes the key
   for (f in c("emulatorNoiseSD", "objectiveFnArgs", "emulatorTrustStep")) {
+    inPkg <- f != "objectiveFnArgs"
     after <- local({
-      do.call(testthat::local_mocked_bindings, stats::setNames(list(edited(f)), f))
+      do.call(testthat::local_mocked_bindings,
+              c(stats::setNames(list(edited(f, if (inPkg) asNamespace("spreadEmulator") else environment(emulatorBodies))), f),
+                if (inPkg) list(.package = "spreadEmulator")))
       emulatorBodies()
     })
     expect_false(identical(eb, after), label = f)
