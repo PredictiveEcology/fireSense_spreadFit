@@ -1,19 +1,19 @@
 ## deriveCovMinMax(): the ranges that rescale covariates, in the fit and again in prediction.
 ## Fuel biomass columns get the FIXED range fireSenseUtils::fuelLinearRange, c(0, 1e4), so rescaling is
 ## biomass / 1e4 in every polygon and every predicted year; a data-derived maximum would differ between
-## polygons and would have to be the fitted polygon's, forever. Climate gets its entry of
-## fireSenseUtils::climateCovRanges and has no fallback to the data's range; 0/1 indicators are always
-## c(0, 1); every other covariate keeps its own range.
+## polygons and would have to be the fitted polygon's, forever. 0/1 indicators are always c(0, 1); every
+## other covariate (climate, any other continuous column) gets c(0, fireSenseUtils::powerOf10Scale(data)): no table
+## of variables, and not the data's min and max.
 
 dt <- data.table::data.table
 
-test_that("fuel columns get the fixed range, climate its table entry, indicators c(0, 1); the rest keep their own", {
+test_that("fuel columns get the fixed range, indicators c(0, 1); climate and the rest get the power of 10 of their data", {
   nonAnnual <- list(a = dt(pixelID = 1:3, class1 = c(0, 300, 22601), class2 = c(40, 0, 9000), nf = c(0, 0.4, 0.8)))
   annual <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(10, 40), youngAge = c(0, 1)))
   out <- deriveCovMinMax(annual, nonAnnual, fuelCols = c("class1", "class2"))
   expect_identical(as.list(out),
-                   list(class1 = c(0, 1e4), class2 = c(0, 1e4), nf = c(0, 0.8),
-                        CMDsm = c(0, 100), youngAge = c(0, 1)))
+                   list(class1 = c(0, 1e4), class2 = c(0, 1e4), nf = c(0, 0.1),
+                        CMDsm = c(0, 10), youngAge = c(0, 1)))
 })
 
 test_that("the fuel range is fixed, whatever the biomass in the data", {
@@ -30,7 +30,7 @@ test_that("only the columns named as fuel get the fixed range", {
   annual <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(1, 2)))
   out <- deriveCovMinMax(annual, nonAnnual, fuelCols = "class1")
   expect_identical(out$class1, c(0, 1e4))
-  expect_identical(out$other, c(3, 4))
+  expect_identical(out$other, c(0, 1))
 })
 
 test_that("non-annual ranges span every list element, and pixelID, buffer and ids are never covariates", {
@@ -39,7 +39,7 @@ test_that("non-annual ranges span every list element, and pixelID, buffer and id
                  year2002 = dt(pixelID = 3:4, buffer = 0L, ids = 6L, CMDsm = c(5, 12)))
   out <- deriveCovMinMax(annual, nonAnnual, fuelCols = character())
   expect_identical(names(out), c("nf", "CMDsm"))
-  expect_identical(out$nf, c(0.1, 0.7))
+  expect_identical(out$nf, c(0, 0.1))
 })
 
 test_that("column order is the non-annual table's, then the annual one's", {
@@ -55,13 +55,13 @@ test_that("an annual column missing from some years is filled, and an NA reaches
   annual <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(10, 40)),
                  year2002 = dt(pixelID = 1:2, CMDsm = c(5, 12), extra = c(1, 2)))
   out <- deriveCovMinMax(annual, nonAnnual, fuelCols = "class1",
-                         fixedRange = c(fireSenseUtils::climateCovRanges, list(extra = c(0, 5))))
-  expect_identical(out$CMDsm, c(0, 100))
+                         fixedRange = list(extra = c(0, 5)))
+  expect_identical(out$CMDsm, c(0, 10))
   expect_true(all(is.na(out$extra)))
 })
 
 ## fixedRange: a covariate rescaled the same way in every polygon
-test_that("a fixed range replaces the data's range, for the covariates named and no others", {
+test_that("a fixed range replaces the automatic range, for the covariates named and no others", {
   nonAnnual <- list(a = dt(pixelID = 1:2, nf = c(0, 0.5)))
   wet <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(0, 104), youngAge = c(0, 1)))
   dry <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(35, 297), youngAge = c(0, 1)))
@@ -69,7 +69,7 @@ test_that("a fixed range replaces the data's range, for the covariates named and
   a <- deriveCovMinMax(wet, nonAnnual, fuelCols = character(), fixedRange = fx)
   b <- deriveCovMinMax(dry, nonAnnual, fuelCols = character(), fixedRange = fx)
   expect_identical(a$CMDsm, c(0, 100)); expect_identical(b$CMDsm, c(0, 100))   # same in both polygons
-  expect_identical(a$youngAge, c(0, 1)); expect_identical(a$nf, c(0, 0.5))     # others keep their own
+  expect_identical(a$youngAge, c(0, 1)); expect_identical(a$nf, c(0, 0.1))     # others keep their automatic one
   expect_identical(names(a), c("nf", "CMDsm", "youngAge"))                     # nothing added
 })
 
@@ -90,14 +90,25 @@ test_that("fuelColumns(): a column exactly at 1 is not fuel, and pixelID never i
   expect_identical(fuelColumns(list(a = dt(pixelID = 100:101, cover = c(0.2, 1), fuel = c(3.605, 4)))), "fuel")
 })
 
-## climate has no fallback to the data's range
-test_that("a climate covariate with no fixed range stops, naming it and where to add it", {
+## a climate variable that nothing knows is scaled by its data: the same rule as the ignition data
+test_that("a new climate covariate needs no table entry: c(0, power of 10 of its data), the same in every polygon", {
   nonAnnual <- list(a = dt(pixelID = 1:2, nf = c(0, 0.5)))
-  annual <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(10, 40), cumNewIndex = c(1, 9), youngAge = c(0, 1)))
-  expect_error(deriveCovMinMax(annual, nonAnnual, fuelCols = character()),
-               "'cumNewIndex'.*climateCovRanges")
-  expect_error(deriveCovMinMax(annual, nonAnnual, fuelCols = character(), fixedRange = list()),
-               "'CMDsm', 'cumNewIndex'")
+  annual <- list(year2001 = dt(pixelID = 1:2, CMDsm = c(10, 350), cumNewIndex = c(1, 2500), youngAge = c(0, 1)))
+  out <- deriveCovMinMax(annual, nonAnnual, fuelCols = character())   # no longer stops
+  expect_identical(out$CMDsm, c(0, 100))
+  expect_identical(out$cumNewIndex, c(0, 1000))
+  ## a polygon that never gets dry: the same power of 10, not its own range stretched over [0, 1]
+  expect_identical(deriveCovMinMax(list(year2001 = dt(pixelID = 1:2, CMDsm = c(35, 297))), nonAnnual, character())$CMDsm, c(0, 100))
+  ## a covariate list the module never had (any name), a negative-valued one (by its absolute maximum), an all-zero one
+  odd <- list(year2001 = dt(pixelID = 1:2, Tmin = c(-25, 4), zero = c(0, 0)))
+  out2 <- deriveCovMinMax(odd, nonAnnual, fuelCols = character())
+  expect_identical(out2$Tmin, c(0, 10)); expect_identical(out2$zero, c(0, 1))
+})
+
+test_that("a covariate with a constant value is rescaled, not refused (the scale is a power of 10, never 0 wide)", {
+  out <- deriveCovMinMax(list(year2001 = dt(pixelID = 1:3, CMDsm = c(10, 40, 50))),
+                         list(a = dt(pixelID = 1:3, nf = c(0.3, 0.3, 0.3), other = c(0, 1, 2))), fuelCols = character())
+  expect_identical(out$nf, c(0, 0.1))
 })
 
 ## 0/1 indicators
@@ -112,33 +123,24 @@ test_that("youngAge, nfLCC_* and treedWetland are always c(0, 1), also when cons
   expect_true(all(is.finite(fireSenseUtils::rescaleKnown2(x, 0, 1000, out$youngAge[1] * 1000, out$youngAge[2] * 1000))))
 })
 
-test_that("a covariate that is still constant after the fixed ranges stops with its name", {
-  nonAnnual <- list(a = dt(pixelID = 1:3, nf = c(0.3, 0.3, 0.3), other = c(0, 1, 2)))
-  annual <- list(year2001 = dt(pixelID = 1:3, CMDsm = c(10, 40, 50)))
-  expect_error(deriveCovMinMax(annual, nonAnnual, fuelCols = character()), "'nf'.*constant")
-})
-
-test_that("the split climate terms (spreadClimateSplit) get ranges derived from their variable's: _yr the same, _dev the same width centred on 0", {
+test_that("the split climate terms (spreadClimateSplit) are scaled by their own power of 10; a range given for the variable derives theirs", {
   annual <- list(year2001 = dt(pixelID = 1:2, Tmaxsm_yr = c(14, 15), Tmaxsm_dev = c(-1, 1), youngAge = c(0, 1)))
   out <- deriveCovMinMax(annual, list(a = dt(pixelID = 1:2, nf = c(0, 1))), fuelCols = character())
   expect_identical(out$Tmaxsm_yr, c(0, 10))
-  expect_identical(out$Tmaxsm_dev, c(-5, 5))
-  ## a supplied range for a split term is kept
+  expect_identical(out$Tmaxsm_dev, c(0, 1))
+  ## a range given for the variable (the covFixedRange override) derives the split terms' ranges, and one for a term is kept
   out2 <- deriveCovMinMax(annual, list(a = dt(pixelID = 1:2, nf = c(0, 1))), fuelCols = character(),
-                          fixedRange = c(fireSenseUtils::climateCovRanges, list(Tmaxsm_dev = c(-2, 2))))
+                          fixedRange = list(Tmaxsm = c(0, 10), Tmaxsm_dev = c(-2, 2)))
+  expect_identical(out2$Tmaxsm_yr, c(0, 10))
   expect_identical(out2$Tmaxsm_dev, c(-2, 2))
-  ## a split term of a variable with no range still stops
-  expect_error(deriveCovMinMax(list(year2001 = dt(pixelID = 1:2, Foo_yr = c(1, 2))), list(a = dt(pixelID = 1:2, nf = 0:1)),
-                               fuelCols = character()), "no fixed range")
 })
 
 ## fireSense_dataPrepFit's spreadClimateCurve adds `<var>_curve` columns to the annual covariates: a fixed range, 0 to half the variable's
-test_that("a curve climate term has the fixed range c(0, half the variable's width), the same in every polygon", {
+test_that("a curve climate term is scaled by its own power of 10; a range given for the variable derives c(0, half its width)", {
   annual <- list(year2001 = dt(pixelID = 1:2, CMD = c(10, 40), CMD_curve = c(0, 25), youngAge = c(0, 1)))
-  out <- deriveCovMinMax(annual, list(a = dt(pixelID = 1:2, nf = c(0.1, 0.2))), fuelCols = character())
-  expect_identical(out$CMD_curve, c(0, 50))
-  other <- list(year2001 = dt(pixelID = 1:2, CMD = c(80, 90), CMD_curve = c(0, 1), youngAge = c(0, 1)))
-  expect_identical(deriveCovMinMax(other, list(a = dt(pixelID = 1:2, nf = c(0.1, 0.2))), fuelCols = character())$CMD_curve, c(0, 50))
+  nonAnn <- list(a = dt(pixelID = 1:2, nf = c(0.1, 0.2)))
+  expect_identical(deriveCovMinMax(annual, nonAnn, fuelCols = character())$CMD_curve, c(0, 10))
+  expect_identical(deriveCovMinMax(annual, nonAnn, fuelCols = character(), fixedRange = list(CMD = c(0, 100)))$CMD_curve, c(0, 50))
 })
 
 test_that("the ledger row stores the curve k and s only when the fit has them", {

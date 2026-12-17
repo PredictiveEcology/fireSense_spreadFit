@@ -221,12 +221,14 @@ crpsObjectiveArgs <- function(Par) {
 
 ## The year climate of the `"climate"` year weights and of `crpsWeights$climateSlope`: the covariate of the ignition
 ## year-climate term (`annualClimateCovariate`, "CMDsm"), as `fireSenseUtils::spreadYearClimate()` finds it in the spread data or,
-## if it is not there, in the ignition fit's covariates (`fireSense_ignitionCovariates`). Nothing at the defaults (neither
+## if it is not there, in the ignition fit's covariates (`fireSense_ignitionCovariates`). The yearly means, not standardised
+## (`yearClimateZ` is a misnomer kept for the argument): the objective standardises them once, over its own fit years. Nothing at the defaults (neither
 ## option on), so a fit's cache key is what it was before. Stops, once, when it is needed and neither source has it.
 yearClimateArgs <- function(Par, annualDTx1000, ignitionCovariates = NULL) {
   needed <- identical(Par$annualAreaYearWeights, "climate") || isTRUE(as.numeric(Par$crpsWeights$climateSlope) != 0)
   if (!needed) return(list())
-  z <- fireSenseUtils::spreadYearClimate(annualDTx1000, Par$annualClimateCovariate, covariates = ignitionCovariates)
+  z <- fireSenseUtils::spreadYearClimate(annualDTx1000, Par$annualClimateCovariate, covariates = ignitionCovariates,
+                                       standardise = FALSE)
   if (is.null(z))
     stop("fireSense_spreadFit: `annualAreaYearWeights = \"climate\"` or `crpsWeights$climateSlope` needs the year climate ",
          "covariate `annualClimateCovariate` ('", Par$annualClimateCovariate, "'), which is neither in the spread covariates ",

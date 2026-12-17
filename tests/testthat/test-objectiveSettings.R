@@ -99,12 +99,12 @@ test_that("the CRPS objective's options reach the fit and the debug call, at the
     expect_identical(a$crpsWeights$annualArea, 520)
 })
 
-test_that("the year climate z of the climate year weights and climateSlope reaches the fit and the debug call, standardised, from the ignition covariate CMDsm", {
-  ## toy years 2001 and 2002: two years, so z is +/- 1/sqrt(2)
+test_that("the year climate z of the climate year weights and climateSlope reaches the fit and the debug call, as yearly means (standardised once, in the objective), from the ignition covariate CMDsm", {
+  ## toy years 2001 and 2002: the yearly means, 23.33 and 22, NOT standardised (the objective standardises them once, over its fit years)
   for (p in list(list(annualAreaYearWeights = "climate"), list(crpsWeights = list(climateSlope = 5)))) {
     for (a in list(debugArgs(p), fitArgs(p))) {
       expect_identical(a$annualClimateCovariate, "CMDsm")
-      expect_equal(unname(a$yearClimateZ), c(1, -1) / sqrt(2)) # 2001 mean 23.3 > 2002 mean 22
+      expect_equal(unname(a$yearClimateZ), c(140 / 6, 22)) # (the ignition covariates, in the covariate unit) 2001 mean 23.3 > 2002 mean 22
       expect_named(a$yearClimateZ, c("year2001", "year2002"))
     }
   }
@@ -119,7 +119,7 @@ test_that("a covariate not in the spread data comes from the ignition covariates
   ign <- data.frame(year = c(2001, 2001, 2002, 2002), CMDsp = c(1, 3, 10, 30), coreFraction = 1)
   r <- yearClimateArgs(Par, ann, ign)
   expect_identical(r$annualClimateCovariate, "CMDsp")
-  expect_equal(unname(r$yearClimateZ), c(-1, 1) / sqrt(2))
+  expect_equal(unname(r$yearClimateZ), c(2, 20))  # the yearly means, not standardised
   expect_error(yearClimateArgs(Par, ann, NULL), "annualClimateCovariate")
   expect_identical(yearClimateArgs(list(annualAreaYearWeights = "equal", crpsWeights = list(climateSlope = 0)), ann, NULL), list())
 })
