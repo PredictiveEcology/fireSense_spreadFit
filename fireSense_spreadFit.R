@@ -29,7 +29,7 @@ defineModule(sim, list(
                   "PredictiveEcology/reproducible@development (>= 3.2.1.9067)", # CacheGeo: `le = le` no longer partially matches `ledger`
                   "PredictiveEcology/clusters@development (>= 0.0.95)", # requestedWorkers(); .slurmAllocation(): the job's memory; DEoptimIterative() stops with `deoptimNoFeasibleMember`; clusterSetup() cuts initialpop to NP
                   "PredictiveEcology/Require@development (>= 0.3.1)",
-                  "PredictiveEcology/fireSenseUtils@development (>= 0.2.3.9196)", # 9196 (fireSenseUtils#265): climateCurveRanges(), spreadFitClimateCurveParsTxt; 9194 (fireSenseUtils#263): annualAreaYearWeights, annualClimateCovariate, yearClimateZ, crpsWeights$climateSlope, spreadYearClimate(); 9191 (placeholder until fireSenseUtils#260 merges and is bumped): spreadCovStats(), spreadFuelEffect(), spreadFitCovMedianNonZeroTxt, spreadFitCovSDTxt (fireSenseUtils fuel effect PR); 9186: climateSplitRanges() (fireSenseUtils#244); 9183: spreadClimate = "activation" and pcAtP50 (activationInterceptTxt, spreadClimateTxt, checkLinkParams(activation =), activationDudYearShare(), fireSenseUtils#255); 9181: spreadLinkInputs(), powerLawPc50 (climate in the power-law ceiling, fireSenseUtils#250); 9172: scoreFireSizesByYear(), spreadFitInSampleSizesTxt (fireSenseUtils#238); 9171: spreadHasCovariates() (#236); 9169: fitDataNeeded() (#234); 9166: profileCoefficients(at =), phaseEvents(profiles =) (#231); 9165: lowerAsymptote >= spreadLowerAsymptoteMin (#230); 9162: spreadLink "powerLawSmooth" and "richards", checkLinkParams() (#229); 9159: spreadFitValidationData() takes wholeLandscape, fitFireSpreadSD (#225); 9156: wholeLandscape, every fire spreads on the given (whole-ELF) tables (fireSenseUtils#219; CHECK the version after it merges); 9144: SNLL_FS and the threshold removed, tests = "crps" default; 9141: spreadFitLedgerInputs(), spreadFitLedgerInputLists(); 9138: powerLawShape; 9132: tests = "crps", gateRefusal, crpsWeights; 9128: burnableHaTxt: fire target size on burnable pixels
+                  "PredictiveEcology/fireSenseUtils@development (>= 0.2.3.9209)", # 9209: powerOf10Scale() (the fireSenseUtils PR that adds it; TODO set to the version its merge is bumped to); 9196 (fireSenseUtils#265): climateCurveRanges(), spreadFitClimateCurveParsTxt; 9194 (fireSenseUtils#263): annualAreaYearWeights, annualClimateCovariate, yearClimateZ, crpsWeights$climateSlope, spreadYearClimate(); 9191 (placeholder until fireSenseUtils#260 merges and is bumped): spreadCovStats(), spreadFuelEffect(), spreadFitCovMedianNonZeroTxt, spreadFitCovSDTxt (fireSenseUtils fuel effect PR); 9186: climateSplitRanges() (fireSenseUtils#244); 9183: spreadClimate = "activation" and pcAtP50 (activationInterceptTxt, spreadClimateTxt, checkLinkParams(activation =), activationDudYearShare(), fireSenseUtils#255); 9181: spreadLinkInputs(), powerLawPc50 (climate in the power-law ceiling, fireSenseUtils#250); 9172: scoreFireSizesByYear(), spreadFitInSampleSizesTxt (fireSenseUtils#238); 9171: spreadHasCovariates() (#236); 9169: fitDataNeeded() (#234); 9166: profileCoefficients(at =), phaseEvents(profiles =) (#231); 9165: lowerAsymptote >= spreadLowerAsymptoteMin (#230); 9162: spreadLink "powerLawSmooth" and "richards", checkLinkParams() (#229); 9159: spreadFitValidationData() takes wholeLandscape, fitFireSpreadSD (#225); 9156: wholeLandscape, every fire spreads on the given (whole-ELF) tables (fireSenseUtils#219; CHECK the version after it merges); 9144: SNLL_FS and the threshold removed, tests = "crps" default; 9141: spreadFitLedgerInputs(), spreadFitLedgerInputLists(); 9138: powerLawShape; 9132: tests = "crps", gateRefusal, crpsWeights; 9128: burnableHaTxt: fire target size on burnable pixels
                   "PredictiveEcology/SpaDES.core@development (>= 3.2.1.9047)", # defineParameter(cacheKey = FALSE)
                   "PredictiveEcology/SpaDES.tools@development (>= 2.2.0.9004)"),
   parameters = rbind(
@@ -492,17 +492,16 @@ defineModule(sim, list(
     defineParameter("visualizeDEoptim", "Path", default = asPath(figurePath(sim)),
                     desc = paste("Directory where `runDEoptim` saves parameter plots every `.plotInterval` generations.",
                                  "Reset to `figurePath(sim)` unless its last folder is the module name.")),
-    defineParameter("covFixedRange", "list", default = fireSenseUtils::climateCovRanges,
-                    desc = paste("Named list of `c(min, max)`: the FIXED range every climate covariate is rescaled with, not",
-                                 "the range of this polygon's data. Default `fireSenseUtils::climateCovRanges`, the one table of",
-                                 "climate ranges, which documents each variable's units and says its values are provisional.",
-                                 "`CMDsm = c(0, 100)` makes the covariate CMDsm / 100 in every polygon. With the data's range,",
-                                 "1 meant a CMDsm of 104 in one polygon and 297 in another, so the coefficient could not be",
-                                 "compared across polygons, and a polygon that never gets dry stretched its small range over",
-                                 "[0, 1]. A climate covariate with no entry stops the fit; there is no fallback to the data's",
-                                 "range. `youngAge`, the `nfLCC_*` groups and the `treedWetland` indicator are always `c(0, 1)`",
-                                 "(`fireSenseUtils::spreadIndicatorRanges()`). `fireSense_spreadPredict` rescales with the",
-                                 "stored `covMinMax_spread`, so it follows.")),
+    defineParameter("covFixedRange", "list", default = list(),
+                    desc = paste("Optional named list of `c(min, max)` that replace the automatic range of a covariate (default none).",
+                                 "Every continuous covariate, climate included, is rescaled by the automatic power of 10 of its data,",
+                                 "`fireSenseUtils::powerOf10Scale()` (`c(0, 100)` for a covariate that reaches 350), the rule the ignition",
+                                 "data use. No table of variables is needed, so a new climate variable needs nothing; the scale is the",
+                                 "order of magnitude, not the data's range or sd, so a coefficient means the same in every polygon and",
+                                 "does not change when years are added. Rescaled values are therefore not within [0, 1]. `youngAge`, the",
+                                 "`nfLCC_*` groups and the `treedWetland` indicator are always `c(0, 1)`",
+                                 "(`fireSenseUtils::spreadIndicatorRanges()`), fuel biomass `c(0, 1e4)`. `fireSense_spreadPredict`",
+                                 "rescales with the stored `covMinMax_spread`, so it follows.")),
     defineParameter("fireSpreadSDBounds", "numeric", default = NA_real_,
                     desc = paste("Bounds of `fireSpreadSD`, the sd of a per-fire random effect on spread (added to the",
                                  "linear predictor like `yearSpreadSD`; each fire draws its own eps), when `lower`/`upper` are",
@@ -1057,24 +1056,32 @@ fuelColumns <- function(nonAnnualList) {
 
 #' Minimum and maximum of each covariate, for rescaling
 #'
-#' Fuel biomass columns all get `fireSenseUtils::fuelLinearRange`, `c(0, 1e4)`: a fixed range, not
-#' the data's, so that rescaling is `biomass / 1e4` in every polygon and in every predicted year.
+#' Fuel biomass columns all get `fireSenseUtils::fuelLinearRange`, `c(0, 1e4)`, and 0/1 indicators
+#' `c(0, 1)`: fixed ranges, so that rescaling is `biomass / 1e4` in every polygon and in every predicted year.
+#' Every other covariate (climate and any other continuous column) gets `c(0, s)` with `s` its automatic power of 10,
+#' `fireSenseUtils::powerOf10Scale()` of its data, the rule the ignition data use: it is divided by 100 if it
+#' reaches 350, with no table of variables, so a new climate variable needs nothing. The scale is the order of
+#' magnitude of the variable, not its range, so the coefficient means the same in every polygon. The rescaled values
+#' are not within `[0, 1]` (up to 10), and a signed term can be negative.
+#' The ranges are stored in `covMinMax_spread`, which `fireSense_spreadPredict` reuses.
 #'
 #' @param annualList list of `data.table`s of annual covariates, one per year.
 #' @param nonAnnualList list of `data.table`s of non-annual covariates, fuel biomass on the LINEAR scale.
 #' @param fuelCols names of the fuel biomass columns, from [fuelColumns()].
-#' @param fixedRange named list of `c(min, max)` that replace the data's range for those covariates;
-#'   default `fireSenseUtils::climateCovRanges`, with the ranges of the split terms of each variable added
-#'   (`fireSenseUtils::climateSplitRanges()`) and of the curve terms (`fireSenseUtils::climateCurveRanges()`). Every annual covariate that is not a 0/1 indicator is
-#'   climate and must be in it, or this stops. Indicators are always `c(0, 1)`.
-#' @return `data.table` with 2 rows (min, max) and one column per covariate. Stops if a covariate that
-#'   is not given a fixed range has max <= min.
-deriveCovMinMax <- function(annualList, nonAnnualList, fuelCols, fixedRange = fireSenseUtils::climateCovRanges) {
+#' @param fixedRange named list of `c(min, max)` that replace the automatic range of those covariates (default
+#'   none), with the ranges of the split terms of each variable added (`fireSenseUtils::climateSplitRanges()`) and of
+#'   the curve terms (`fireSenseUtils::climateCurveRanges()`). Indicators are always `c(0, 1)`.
+#' @return `data.table` with 2 rows (min, max) and one column per covariate. A covariate with an `NA` keeps
+#'   `NA` ranges, for the check in `spreadFitPrep()`.
+deriveCovMinMax <- function(annualList, nonAnnualList, fuelCols, fixedRange = list()) {
 
   ## the split climate terms (`<var>_yr`, `<var>_dev`) of fireSense_dataPrepFit's spreadClimateSplit have ranges derived from the variable's
   fixedRange <- fireSenseUtils::climateSplitRanges(fixedRange)
   ## and so do the curve terms (`<var>_curve`) of its spreadClimateCurve
   fixedRange <- fireSenseUtils::climateCurveRanges(fixedRange)
+
+  ## c(0, the power of 10 of the data); an NA in the data must still reach spreadFitPrep()'s check, so it is left NA
+  autoRange <- function(x) if (anyNA(x)) c(NA_real_, NA_real_) else c(0, fireSenseUtils::powerOf10Scale(x))
 
   nonAnnRescales <- rbindlist(nonAnnualList)
   vals1 <- setdiff(colnames(nonAnnRescales), "pixelID")
@@ -1082,7 +1089,7 @@ deriveCovMinMax <- function(annualList, nonAnnualList, fuelCols, fixedRange = fi
   #Biomass columns should be normalized together
   #else 140 Mg/ha pine is treated the same as e.g. 80 Mg/ha White spruce
   # assuming those were the fuel classes and respective maximum observed biomass
-  minMax <- nonAnnRescales[, lapply(.SD, range), .SDcols = vals1]
+  minMax <- nonAnnRescales[, lapply(.SD, autoRange), .SDcols = vals1]
   names(minMax) <- vals1
   biomassCols <- intersect(vals1, fuelCols)
   sharedRange <- fireSenseUtils::fuelLinearRange
@@ -1098,29 +1105,16 @@ deriveCovMinMax <- function(annualList, nonAnnualList, fuelCols, fixedRange = fi
   #annual covariates (climate/youngAge)
   annRescales <- rbindlist(annualList, fill = TRUE)
   vals2 <- setdiff(colnames(annRescales), c("buffer", "pixelID", "ids"))
-  covMinMax2 <- annRescales[, lapply(.SD, range), .SDcols = vals2]
+  covMinMax2 <- annRescales[, lapply(.SD, autoRange), .SDcols = vals2]
   covMinMax <- cbind(covMinMax1, covMinMax2)
-  ## 0/1 indicators (youngAge, nfLCC_*, treedWetland) are always c(0, 1): the data's range of a constant
-  ## one is 0 wide and rescaleKnown2() would divide by 0. An annual column that is not one is climate, and
-  ## has no fallback to the data's range: it needs an entry in `fixedRange`.
+  ## 0/1 indicators (youngAge, nfLCC_*, treedWetland) are always c(0, 1); a range given in `fixedRange` is the same
+  ## in every polygon and every predicted year, as the automatic one is
   indicatorRange <- fireSenseUtils::spreadIndicatorRanges(names(covMinMax))
-  noRange <- setdiff(vals2, c(names(indicatorRange), names(fixedRange)))
-  if (length(noRange))
-    stop("fireSense_spreadFit: climate covariate(s) ", paste0("'", noRange, "'", collapse = ", "),
-         " have no fixed range. Add each to fireSenseUtils::climateCovRanges (or to the `covFixedRange` ",
-         "parameter); climate is never rescaled with the data's range.")
   fixedRange <- c(indicatorRange, fixedRange[setdiff(names(fixedRange), names(indicatorRange))])
-  ## a fixed range is the same in every polygon and every predicted year; the data's range is neither
   for (cn in intersect(names(fixedRange), names(covMinMax))) {
     stopifnot(length(fixedRange[[cn]]) == 2L, is.numeric(fixedRange[[cn]]), fixedRange[[cn]][2] > fixedRange[[cn]][1])
-    ## an NA in the data must still reach spreadFitPrep()'s check, so a range that is NA is left NA
     if (!anyNA(covMinMax[[cn]])) set(covMinMax, NULL, cn, as.numeric(fixedRange[[cn]]))
   }
-  ## what is left has the data's range: a covariate that is constant cannot be rescaled (0 / 0)
-  flat <- names(covMinMax)[vapply(covMinMax, function(r) isTRUE(r[2] <= r[1]), logical(1))]
-  if (length(flat))
-    stop("fireSense_spreadFit: covariate(s) ", paste0("'", flat, "'", collapse = ", "),
-         " are constant in the data (max <= min), so they cannot be rescaled. Remove them from the formula.")
   covMinMax
 }
 

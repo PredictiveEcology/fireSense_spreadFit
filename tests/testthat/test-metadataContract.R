@@ -105,7 +105,7 @@ test_that("numeric defaults", {
   expect_identical(def$upperAndLowerVal, 50)
   expect_identical(def$upperAndLowerValFuel, 100)
   expect_identical(def$coefSigns, "free")
-  expect_identical(def$covFixedRange, fireSenseUtils::climateCovRanges)
+  expect_identical(def$covFixedRange, list())
   expect_identical(def$.plotSize, list(height = 1600, width = 2000))
 })
 

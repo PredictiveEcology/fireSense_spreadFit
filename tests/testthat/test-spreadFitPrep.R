@@ -89,15 +89,16 @@ test_that("the default mutuallyExclusiveCols gains every non-annual covariate; a
 
 test_that("covMinMax_spread: fixed range for fuel, own range for cover and annual covariates", {
   sim <- prepared()
-  ## fuel is biomass / 1e4 whatever the data hold (class1 reaches 22601); nf 0-0.8; CMDsm is CMDsm / 100 by default
-  ## (covFixedRange), not the 10-40 these data span
+  ## fuel is biomass / 1e4 whatever the data hold (class1 reaches 22601); nf (max 0.8) and CMDsm (max 40) get the power
+  ## of 10 of their data, 0.1 and 10; no table of climate ranges
   expect_identical(as.list(sim$covMinMax_spread),
-                   list(class1 = c(0, 1e4), class2 = c(0, 1e4), nf = c(0, 0.8),
-                        CMDsm = c(0, 100), youngAge = c(0, 1)))
+                   list(class1 = c(0, 1e4), class2 = c(0, 1e4), nf = c(0, 0.1),
+                        CMDsm = c(0, 10), youngAge = c(0, 1)))
 })
 
-test_that("covFixedRange = list() no longer falls back to the data's range for CMDsm: the fit stops", {
-  expect_error(prepared(list(covFixedRange = list())), "'CMDsm'.*climateCovRanges")
+test_that("covFixedRange = list() (the default) is not an error: CMDsm is rescaled by the power of 10 of its data", {
+  expect_identical(prepared(list(covFixedRange = list()))$covMinMax_spread$CMDsm, c(0, 10))
+  expect_identical(prepared(list(covFixedRange = list(CMDsm = c(0, 100))))$covMinMax_spread$CMDsm, c(0, 100))
 })
 
 test_that("rescaleAll = FALSE leaves covMinMax_spread unset", {
@@ -159,7 +160,7 @@ test_that("an NA in a covariate stops the fit, naming covMinMax_spread", {
                "covMinMax_spread contains NA values")
 })
 
-test_that("a split climate formula (spreadClimateSplit) gets fixed ranges for both terms and the CMD sign rule on both", {
+test_that("a split climate formula (spreadClimateSplit) gets a power-of-10 range for each term and the CMD sign rule on both", {
   annual <- list(
     year2001 = data.table::data.table(pixelID = c(2L, 3L, 4L, 55L, 56L, 57L), CMDsm_yr = 30,
                                       CMDsm_dev = c(-20, -10, 0, 10, -5, 15), youngAge = c(0, 1, 0, 0, 0, 1)),
@@ -173,8 +174,9 @@ test_that("a split climate formula (spreadClimateSplit) gets fixed ranges for bo
   pc <- P1(prepared(list(coefSigns = "constrained"), objects = list(fireSense_annualSpreadFitCovariates = annual,
                                  fireSense_spreadFormula = "~ 0 + CMDsm_yr + CMDsm_dev + youngAge + class1 + class2 + nf")))
   expect_identical(unname(pc$lower[c("CMDsm_yr", "CMDsm_dev")]), c(0, 0))     # drought terms are >= 0 by name
-  expect_identical(sim$covMinMax_spread$CMDsm_yr, c(0, 100))
-  expect_identical(sim$covMinMax_spread$CMDsm_dev, c(-50, 50))
+  ## each term has the power of 10 of its own data (30-35 and |dev| <= 23: both 10)
+  expect_identical(sim$covMinMax_spread$CMDsm_yr, c(0, 10))
+  expect_identical(sim$covMinMax_spread$CMDsm_dev, c(0, 10))
 })
 
 test_that("a split climate formula with a _yr:fuel interaction: symmetric bounds for it, and no covMinMax column", {
@@ -190,7 +192,7 @@ test_that("a split climate formula with a _yr:fuel interaction: symmetric bounds
   expect_identical(unname(c(p$lower[["CMDsm_yr:class2"]], p$upper[["CMDsm_yr:class2"]])), c(-50, 50))
   expect_identical(unname(p$lower[c("CMDsm_yr", "CMDsm_dev")]), c(-50, -50))
   expect_false(any(grepl(":", names(sim$covMinMax_spread))))
-  expect_identical(sim$covMinMax_spread$CMDsm_yr, c(0, 100))
+  expect_identical(sim$covMinMax_spread$CMDsm_yr, c(0, 10))
 })
 
 test_that("with climate in the ceiling (spreadClimate = 'ceiling') both split terms have a climate reference", {
